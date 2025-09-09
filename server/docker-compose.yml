@@ -1,0 +1,14 @@
+services:
+  gpt-proxy:
+    build:
+      context: .
+    image: gpt-proxy:latest
+    container_name: gpt-proxy
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      PORT: 3000
+      # CORS_ORIGIN: "http://localhost:5173"
+      # SHARED_SECRET: "super-secret"
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
