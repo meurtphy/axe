@@ -1,0 +1,9 @@
+node_modules
+npm-debug.log
+*.log
+.git
+.gitignore
+.DS_Store
+# Évite d'embarquer les fichiers de build docker dans le contexte
+Dockerfile
+docker-compose.yml

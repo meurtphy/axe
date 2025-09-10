@@ -3,24 +3,65 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Chat – iMessage style + GPT-4</title>
+  <title>Chat – iMessage + GPT</title>
   <link rel="stylesheet" href="style.css" />
+  <meta name="color-scheme" content="dark light" />
 </head>
 <body>
-  <!-- Overlay pour sidepanel -->
+  <!-- Overlay du panneau latéral -->
   <div id="overlay" class="overlay hidden" aria-hidden="true"></div>
 
-  <!-- Panneau latéral Rôle -->
+  <!-- Panneau latéral = MENU de sections -->
   <aside id="rolePanel" class="sidepanel" aria-labelledby="roleTitle" aria-hidden="true">
     <header class="sideheader">
-      <h2 id="roleTitle">🎭 Rôle système</h2>
+      <h2 id="roleTitle">🎛️ Réglages</h2>
       <button id="closeRole" class="iconbtn" aria-label="Fermer">✕</button>
     </header>
 
-    <div class="sidecontent">
-      <p class="muted">Décris la personnalité/les règles du bot. Exemple : « Tu es un pirate jovial, réponds avec l’accent et des “arrr!” »</p>
+    <nav class="sidecontent" aria-label="Réglages">
+      <p class="muted">Choisis une section, elle s’ouvrira au centre pour édition.</p>
 
-      <textarea id="systemPrompt" rows="6" placeholder="Ex: Tu es un pirate jovial. Parle avec l’accent, utilise des 'arrr!'. Réponds en français."></textarea>
+      <button class="section-btn" data-open="dlg-role">
+        <div class="section-title">🎭 Rôle système</div>
+        <div class="section-hint muted">Personnalité, ton, garde-fous…</div>
+      </button>
+
+      <button class="section-btn" data-open="dlg-model">
+        <div class="section-title">🧠 Modèle</div>
+        <div class="section-hint muted">Sélection du modèle</div>
+      </button>
+
+      <button class="section-btn" data-open="dlg-api">
+        <div class="section-title">🔗 API & Proxy</div>
+        <div class="section-hint muted">Clé, proxy, secret…</div>
+      </button>
+
+      <button class="section-btn" data-open="dlg-memory">
+        <div class="section-title">🗃️ Mémoire locale</div>
+        <div class="section-hint muted">Résumé auto du contexte</div>
+      </button>
+
+      <button class="section-btn" data-open="dlg-presets">
+        <div class="section-title">⭐ Presets</div>
+        <div class="section-hint muted">Pirate, Chef, Fiscaliste…</div>
+      </button>
+    </nav>
+  </aside>
+
+  <!-- Overlay et MONTAGE des fiches (focus cards) -->
+  <div id="focusShade" class="focus-shade hidden" aria-hidden="true"></div>
+
+  <!-- Fiche : Rôle système -->
+  <section id="dlg-role" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-role-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-role-title">🎭 Rôle système</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body">
+      <p class="muted">Décris la personnalité/les règles du bot. Exemple : « Tu es un pirate jovial, réponds en français avec l’accent et des “arrr!” »</p>
+
+      <textarea id="systemPrompt" rows="6"
+        placeholder="Ex: Tu es un pirate jovial. Parle avec l’accent, utilise des 'arrr!'. Réponds en français."></textarea>
 
       <div class="row">
         <label class="switch">
@@ -29,7 +70,75 @@
         </label>
         <button id="clearRole" class="ghost small">Vider</button>
       </div>
+    </div>
+  </section>
 
+  <!-- Fiche : Modèle -->
+  <section id="dlg-model" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-model-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-model-title">🧠 Modèle</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body">
+      <label class="api-label">
+        Modèle
+        <select id="model">
+          <option value="gpt-4o-mini" selected>gpt-4o-mini (rapide/€)</option>
+          <option value="gpt-4o">gpt-4o</option>
+          <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+          <option value="gpt-4.1">gpt-4.1</option>
+        </select>
+      </label>
+      <!-- (si on ajoute un slider température plus tard, on le mettra ici) -->
+    </div>
+  </section>
+
+  <!-- Fiche : API & Proxy -->
+  <section id="dlg-api" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-api-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-api-title">🔗 API & Proxy</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body api-config">
+      <label class="switch">
+        <input id="useProxy" type="checkbox" checked />
+        <span>Utiliser le proxy /api/chat</span>
+      </label>
+
+      <label class="api-label">
+        Clé OpenAI (direct) — démo
+        <input id="apiKey" type="password" placeholder="sk-..." />
+      </label>
+
+      <label class="api-label">
+        Secret proxy (si requis)
+        <input id="proxySecret" type="password" placeholder="ex: mon-super-secret" />
+      </label>
+
+      <p class="muted">En prod, laisse “Utiliser le proxy” coché (pas de clé dans le navigateur).</p>
+      <!-- ⚠️ app.js injecte ici le toggle Mémoire + Purge si absent -->
+    </div>
+  </section>
+
+  <!-- Fiche : Mémoire locale -->
+  <section id="dlg-memory" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-memory-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-memory-title">🗃️ Mémoire locale</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body">
+      <p class="muted">Le résumé automatique du contexte est géré côté client et stocké localement. Le bouton d’activation et “Purger” apparaissent aussi dans “API & Proxy”.</p>
+      <!-- Rien d’obligatoire ici : on laisse la source unique dans .api-config -->
+    </div>
+  </section>
+
+  <!-- Fiche : Presets -->
+  <section id="dlg-presets" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-presets-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-presets-title">⭐ Presets</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body">
       <div class="presets">
         <span class="chip" data-text="Tu es un pirate jovial. Réponds en français avec l'accent, ponctue par « arrr! ».">🏴‍☠️ Pirate</span>
         <span class="chip" data-text="Tu es un chef cuisinier étoilé. Donne des recettes concises, structurées en étapes.">👨‍🍳 Chef</span>
@@ -37,45 +146,19 @@
         <span class="chip" data-text="Tu es un coach sportif. Donne des plans simples et progressifs, attention à la sécurité.">💪 Coach</span>
         <span class="chip" data-text="Tu es un traducteur FR→EN naturel, fidèle au ton. Ne commente pas, traduis seulement.">🌐 Traducteur</span>
       </div>
-
-      <hr class="sep"/>
-
-      <div class="api-config">
-        <label class="api-label">
-          Modèle
-          <select id="model">
-            <option value="gpt-4o-mini" selected>gpt-4o-mini (rapide/€)</option>
-            <option value="gpt-4o">gpt-4o</option>
-            <option value="gpt-4.1-mini">gpt-4.1-mini</option>
-            <option value="gpt-4.1">gpt-4.1</option>
-          </select>
-        </label>
-        <label class="switch">
-          <input id="useProxy" type="checkbox" checked />
-          <span>Utiliser le proxy /api/chat</span>
-        </label>
-        <label class="api-label">
-          Clé OpenAI (direct) — démo
-          <input id="apiKey" type="password" placeholder="sk-..." />
-        </label>
-        <label class="api-label">
-          Secret proxy (si requis)
-          <input id="proxySecret" type="password" placeholder="ex: mon-super-secret" />
-        </label>
-        <p class="muted">En prod, laisse “Utiliser le proxy” coché (pas de clé dans le navigateur).</p>
-      </div>
     </div>
-  </aside>
+  </section>
 
-  <div class="app">
+  <!-- App principale -->
+  <div class="app" aria-hidden="false">
     <header class="topbar">
       <div class="title">
-        <span class="signal"></span>
-        <span class="title-text">Chat iMessage + GPT-4</span>
+        <span class="signal" aria-hidden="true"></span>
+        <span class="title-text">Chat iMessage + GPT</span>
       </div>
       <div class="actions">
-        <button id="themeBtn" class="ghost">Thème</button>
-        <span id="status" class="status muted"></span>
+        <button id="themeBtn" class="ghost" aria-label="Basculer thème">Thème</button>
+        <span id="status" class="status muted" title="Statut"></span>
         <button id="roleBtn" class="ghost">Rôle</button>
         <button id="clearBtn" class="ghost">Effacer</button>
         <button id="exportBtn" class="ghost">Exporter</button>
@@ -87,16 +170,21 @@
     <section class="controls">
       <div class="composer">
         <div class="input-wrap">
-          <textarea id="input" rows="1" placeholder="Message… (Entrée = envoyer, Shift+Entrée = retour)" autofocus></textarea>
+          <textarea id="input" rows="1"
+            placeholder="Message… (Entrée = envoyer, Shift+Entrée = retour)"
+            autocomplete="off" autocapitalize="sentences" spellcheck="true" autofocus></textarea>
+
           <div id="typing" class="typing hidden" aria-hidden="true">
             <span class="dot"></span><span class="dot"></span><span class="dot"></span>
           </div>
         </div>
+
         <button id="sendBtn" class="send" aria-label="Envoyer">➤</button>
       </div>
     </section>
   </div>
 
+  <!-- Templates messages -->
   <template id="tpl-user">
     <div class="msg msg-out">
       <div class="bubble"></div>
@@ -106,7 +194,7 @@
 
   <template id="tpl-assistant">
     <div class="msg msg-in">
-      <div class="avatar">🤖</div>
+      <div class="avatar" aria-hidden="true">🤖</div>
       <div class="bubble"></div>
       <time></time>
     </div>

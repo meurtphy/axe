@@ -1,14 +1,37 @@
 services:
   gpt-proxy:
-    build:
-      context: .
+    build: .
     image: gpt-proxy:latest
     container_name: gpt-proxy
-    environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-      PORT: 3000
-      # CORS_ORIGIN: "http://localhost:5173"
-      # SHARED_SECRET: "super-secret"
     ports:
       - "3000:3000"
+    environment:
+      # OBLIGATOIRE
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+
+      # OPTIONNELS (peuvent rester vides)
+      SHARED_SECRET: ${SHARED_SECRET:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      OPENAI_ORGANIZATION: ${OPENAI_ORGANIZATION:-}
+      OPENAI_PROJECT: ${OPENAI_PROJECT:-}
+      MODELS_ALLOW: ${MODELS_ALLOW:-}
+      TIMEOUT_MS: ${TIMEOUT_MS:-60000}
+      BODY_LIMIT: ${BODY_LIMIT:-2mb}
+      RL_WINDOW_MS: ${RL_WINDOW_MS:-60000}
+      RL_MAX: ${RL_MAX:-60}
+
+    # Healthcheck sans curl/wget (utilise fetch natif de Node 20)
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
     restart: unless-stopped
+
+    # 🔧 Mode dev (décommente pour recharger le front sans rebuild image)
+    # volumes:
+    #   - ./public:/app/public:ro
+    # command: ["node", "--watch", "index.js"]

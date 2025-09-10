@@ -10,16 +10,16 @@ import { fileURLToPath } from "url";
 const {
   OPENAI_API_KEY,
   PORT = 3000,
-  CORS_ORIGIN = "",
-  SHARED_SECRET = "",                        // optionnel : protège /api si défini
+  CORS_ORIGIN = "",                        // ex: "http://localhost:5173,https://mon-site.com"
+  SHARED_SECRET = "",                      // si défini, protège /api/*
   OPENAI_BASE_URL = "https://api.openai.com",
-  OPENAI_ORGANIZATION = "",                  // optionnel
-  OPENAI_PROJECT = "",                       // optionnel
+  OPENAI_ORGANIZATION = "",
+  OPENAI_PROJECT = "",
   BODY_LIMIT = "2mb",
   RL_WINDOW_MS = "60000",
   RL_MAX = "60",
   TIMEOUT_MS = "60000",
-  MODELS_ALLOW = "",                         // ex: "gpt-4o-mini,gpt-4o"
+  MODELS_ALLOW = ""                        // ex: "gpt-4o-mini,gpt-4o"
 } = process.env;
 
 if (!OPENAI_API_KEY) {
@@ -30,9 +30,10 @@ if (!OPENAI_API_KEY) {
 const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/* ---------- Middlewares globaux ---------- */
+/* ---------- Middlewares ---------- */
 app.use(compression());
 app.use(morgan("tiny"));
+app.use((req, res, next) => { res.vary("Origin"); next(); }); // CORS caches-friendly
 
 const allowedOrigins = CORS_ORIGIN
   ? CORS_ORIGIN.split(",").map(s => s.trim()).filter(Boolean)
@@ -53,14 +54,14 @@ app.use(rateLimit({
   legacyHeaders: false,
 }));
 
-/* ---------- Front statique (public, pas d'auth) ---------- */
+/* ---------- Front statique ---------- */
 app.use(express.static(path.join(__dirname, "public"), {
   index: "index.html",
   extensions: ["html"]
 }));
 app.get("/favicon.ico", (_req, res) => res.status(204).end());
 
-/* ---------- Router API (protégé si SHARED_SECRET) ---------- */
+/* ---------- Utils ---------- */
 const api = express.Router();
 
 if (SHARED_SECRET) {
@@ -72,7 +73,6 @@ if (SHARED_SECRET) {
   });
 }
 
-/* ---------- Utilitaires ---------- */
 app.get("/", (_req, res) => {
   res.type("text/plain").send("GPT proxy OK. Try GET /api/health or POST /api/chat");
 });
@@ -95,7 +95,7 @@ function isModelAllowed(model) {
   return set.has(model);
 }
 
-/* ---------- /api/chat : proxy OpenAI Chat Completions ---------- */
+/* ---------- /api/chat : proxy completions ---------- */
 api.post("/chat", async (req, res) => {
   const startedAt = Date.now();
   try {
@@ -112,12 +112,10 @@ api.post("/chat", async (req, res) => {
     if (msgErr) return res.status(400).json({ error: msgErr });
     if (!isModelAllowed(model)) return res.status(400).json({ error: `Modèle non autorisé: ${model}` });
 
-    // Abort & timeout
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), Number(TIMEOUT_MS));
     req.on("close", () => controller.abort());
 
-    // En-têtes OpenAI
     const headers = {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${OPENAI_API_KEY}`,
@@ -125,7 +123,6 @@ api.post("/chat", async (req, res) => {
     if (OPENAI_ORGANIZATION) headers["OpenAI-Organization"] = OPENAI_ORGANIZATION;
     if (OPENAI_PROJECT) headers["OpenAI-Project"] = OPENAI_PROJECT;
 
-    // Requête amont
     const upstream = await fetch(`${OPENAI_BASE_URL}/v1/chat/completions`, {
       method: "POST",
       headers,
@@ -143,13 +140,12 @@ api.post("/chat", async (req, res) => {
       catch { return res.status(upstream.status).json({ error: "Upstream error", detail }); }
     }
 
-    // Retour JSON complet si stream=false
     if (!stream) {
       const json = await upstream.json();
       return res.status(200).json(json);
     }
 
-    // --- Streaming SSE (IMPORTANT: on écrit le chunk brut, sans ré-encoder) ---
+    // SSE -> on forward les octets tels quels
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
@@ -162,7 +158,7 @@ api.post("/chat", async (req, res) => {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value) res.write(value);              // ✅ pas de TextEncoder ici
+        if (value) res.write(value); // 👈 pas de TextEncoder ici
       }
     } finally {
       clearInterval(keepAlive);
@@ -182,10 +178,8 @@ api.post("/chat", async (req, res) => {
   }
 });
 
-/* ---------- Montage du router API ---------- */
+/* ---------- Montage & 404 ---------- */
 app.use("/api", api);
-
-/* ---------- 404 ---------- */
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 
 /* ---------- Start ---------- */
