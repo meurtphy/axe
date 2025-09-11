@@ -28,23 +28,42 @@ if (!OPENAI_API_KEY) {
 }
 
 const app = express();
+app.set("trust proxy", 1); // ✅ derrière Nginx/Traefik : IP client correcte pour rate-limit
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /* ---------- Middlewares ---------- */
-app.use(compression());
+// ✅ ne pas compresser le flux SSE /api/chat
+app.use(compression({
+  filter: (req, res) => {
+    if (req.originalUrl.startsWith("/api/chat")) return false;
+    return compression.filter(req, res);
+  }
+}));
 app.use(morgan("tiny"));
-app.use((req, res, next) => { res.vary("Origin"); next(); }); // CORS caches-friendly
+app.use((req, res, next) => { res.vary("Origin"); next(); }); // CORS cache-friendly
 
 const allowedOrigins = CORS_ORIGIN
   ? CORS_ORIGIN.split(",").map(s => s.trim()).filter(Boolean)
   : [];
+
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin || allowedOrigins.length === 0) return cb(null, true);
-    return allowedOrigins.includes(origin) ? cb(null, true) : cb(new Error("Origin not allowed by CORS"));
+    return allowedOrigins.includes(origin)
+      ? cb(null, true)
+      : cb(new Error("CORS: origin not allowed"));
   },
+  optionsSuccessStatus: 204
 }));
-app.options("*", cors());
+
+// Handler d'erreurs CORS (403 JSON clair)
+app.use((err, _req, res, next) => {
+  if (err && /CORS/.test(err.message)) {
+    return res.status(403).json({ error: err.message });
+  }
+  next(err);
+});
 
 app.use(express.json({ limit: BODY_LIMIT }));
 app.use(rateLimit({
@@ -85,7 +104,10 @@ function validateMessages(messages) {
   for (const m of messages) {
     if (!m || typeof m !== "object") return "chaque message doit être un objet {role, content}";
     if (!["system", "user", "assistant", "tool"].includes(m.role)) return `role invalide: ${m.role}`;
-    if (typeof m.content !== "string") return "content doit être une chaîne";
+    // ✅ multimodal : string | array | object
+    const c = m.content;
+    const ok = (typeof c === "string") || Array.isArray(c) || (c && typeof c === "object");
+    if (!ok) return "content doit être une chaîne, un objet ou un tableau (multimodal)";
   }
   return null;
 }
@@ -142,28 +164,45 @@ api.post("/chat", async (req, res) => {
 
     if (!stream) {
       const json = await upstream.json();
+      console.log(`[chat] ${req.ip} model=${model} stream=false ${Date.now()-startedAt}ms`);
       return res.status(200).json(json);
     }
 
-    // SSE -> on forward les octets tels quels
+    // ✅ SSE : pass-through octets + keep-alive + idle-timeout
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no"); // Nginx: no buffering
     res.flushHeaders?.();
 
     const reader = upstream.body.getReader();
-    const keepAlive = setInterval(() => { try { res.write(`: keep-alive ${Date.now()}\n\n`); } catch {} }, 15000);
+    const keepAlive = setInterval(() => {
+      try { res.write(`: keep-alive ${Date.now()}\n\n`); } catch {}
+    }, 15000);
+
+    const IDLE_MS = Number(process.env.IDLE_MS ?? 45000);
+    let lastChunk = Date.now();
+    const idleTimer = setInterval(() => {
+      if (Date.now() - lastChunk > IDLE_MS) {
+        try { res.write(`: idle-timeout ${Date.now()}\n\n`); } catch {}
+        controller.abort(); // coupe upstream
+      }
+    }, 5000);
 
     try {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        if (value) res.write(value); // 👈 pas de TextEncoder ici
+        if (value) {
+          lastChunk = Date.now();
+          res.write(value); // pass-through binaire
+        }
       }
     } finally {
       clearInterval(keepAlive);
-      res.end();
-      console.log(`stream completed in ${Date.now() - startedAt}ms`);
+      clearInterval(idleTimer);
+      try { res.end(); } catch {}
+      console.log(`[chat] ${req.ip} model=${model} stream=true ${Date.now() - startedAt}ms`);
     }
   } catch (err) {
     const aborted = err?.name === "AbortError";
@@ -182,7 +221,15 @@ api.post("/chat", async (req, res) => {
 app.use("/api", api);
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 
-/* ---------- Start ---------- */
-app.listen(PORT, () => {
+/* ---------- Start + arrêt propre ---------- */
+const server = app.listen(PORT, () => {
   console.log(`🚀 Proxy OpenAI prêt sur http://0.0.0.0:${PORT}`);
 });
+
+const shutdown = () => {
+  console.log("🛑 arrêt en cours...");
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 5000).unref();
+};
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

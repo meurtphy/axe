@@ -21,6 +21,16 @@
     <nav class="sidecontent" aria-label="Réglages">
       <p class="muted">Choisis une section, elle s’ouvrira au centre pour édition.</p>
 
+      <button class="section-btn" data-open="dlg-brief">
+        <div class="section-title">📊 Brief du jour</div>
+        <div class="section-hint muted">Résumé d’hier & indicateurs d’aujourd’hui</div>
+      </button>
+
+      <button class="section-btn" data-open="dlg-brief-param">
+        <div class="section-title">⚙️ Paramètres Brief</div>
+        <div class="section-hint muted">Exemples, cibles, infos…</div>
+      </button>
+
       <button class="section-btn" data-open="dlg-role">
         <div class="section-title">🎭 Rôle système</div>
         <div class="section-hint muted">Personnalité, ton, garde-fous…</div>
@@ -48,8 +58,174 @@
     </nav>
   </aside>
 
-  <!-- Overlay et MONTAGE des fiches (focus cards) -->
+  <!-- Overlay commun pour les fiches (focus cards) -->
   <div id="focusShade" class="focus-shade hidden" aria-hidden="true"></div>
+
+  <!-- ===== Fiche : Brief du jour (nouvelle version avec onglets/KPIs) ===== -->
+  <section id="dlg-brief" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="briefTitle" hidden>
+    <div class="focuscard-header">
+      <div class="fc-title">
+        <span class="fc-emoji">📊</span>
+        <h2 id="briefTitle">Brief du jour</h2>
+      </div>
+
+      <div class="fc-actions">
+        <!-- Switch d’onglets -->
+        <div class="pill-switch" id="periodSwitch" role="tablist" aria-label="Période">
+          <button class="pill active" role="tab" aria-selected="true" data-tab="yesterday">Hier</button>
+          <button class="pill" role="tab" aria-selected="false" data-tab="today">Aujourd’hui</button>
+          <button class="pill" role="tab" aria-selected="false" data-tab="template">Template</button>
+        </div>
+
+        <div class="fc-right">
+          <span class="mode-pill"><strong>Heure locale :</strong> <span id="briefClock">--:--</span></span>
+          <span class="mode-pill"><strong>Thème :</strong> <span id="briefTheme">Sombre</span></span>
+          <span class="mode-pill"><strong>État :</strong> <span id="briefState">Gris</span></span>
+          <button class="focus-close" data-close aria-label="Fermer">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="focuscard-body brief-body">
+      <!-- Onglet : Hier -->
+      <section id="tab-yesterday" class="tabpage active" role="tabpanel" aria-label="Hier">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Résumé d’hier</h3>
+            <div class="panel-tools">
+              <button class="ghost small" id="yExport">Exporter</button>
+              <button class="ghost small" id="yCopy">Copier</button>
+            </div>
+          </div>
+          <div id="briefYesterday" class="yesterday-body">
+            <div class="skeleton" style="height:42px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Onglet : Aujourd’hui -->
+      <section id="tab-today" class="tabpage" role="tabpanel" aria-label="Aujourd’hui">
+        <div class="panel">
+          <div class="panel-head sticky">
+            <h3>Aujourd’hui</h3>
+            <div class="panel-tools">
+              <button class="ghost small" id="tRefresh">Rafraîchir</button>
+            </div>
+          </div>
+
+          <!-- KPIs -->
+          <ul id="kpiGrid" class="kpi-grid"><!-- injecté JS --></ul>
+
+          <div class="grid-2col">
+            <div class="col">
+              <div class="card">
+                <div class="card-head"><h4>Ventes par heure</h4></div>
+                <div id="chartSales" class="chart-placeholder skeleton"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h4>Top produits</h4></div>
+                <div id="chartTop" class="chart-placeholder skeleton"></div>
+              </div>
+            </div>
+
+            <div class="col">
+              <div class="card">
+                <div class="card-head"><h4>Objectifs du jour</h4></div>
+                <div class="goal">
+                  <div class="goal-row"><span>Ventes</span><strong id="goalSalesLabel">—</strong></div>
+                  <div class="progress"><div id="goalSalesBar" class="bar"></div></div>
+
+                  <div class="goal-row"><span>Visites</span><strong id="goalVisitsLabel">—</strong></div>
+                  <div class="progress"><div id="goalVisitsBar" class="bar"></div></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h4>Notes</h4></div>
+                <div id="notesBox" class="notes muted">Aucune note pour le moment.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Onglet : Template -->
+      <section id="tab-template" class="tabpage" role="tabpanel" aria-label="Template">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Template de rendu (JSON à trous)</h3>
+            <div class="panel-tools">
+              <button class="ghost small" id="briefApplyBtn">Valider ce template</button>
+              <button class="ghost small" id="briefRefreshBtn">Rafraîchir</button>
+            </div>
+          </div>
+
+          <div class="grid-2col">
+            <div class="col">
+              <label class="api-label">
+                Modèle (tableau JSON de chaînes)
+                <textarea id="briefTemplateText" rows="12">[
+  "Bonjour {userName} 👋",
+  "Hier: ventes {yesterday.sales}, commandes {yesterday.orders}, visiteurs {yesterday.visitors}.",
+  "Aujourd’hui: objectifs {today.targets.sales} ventes, {today.targets.visits} visites.",
+  "Top produit: {today.top}.",
+  "Note: {notes}"
+]</textarea>
+              </label>
+              <div id="briefMsg" class="muted" style="min-height:20px;"></div>
+            </div>
+
+            <div class="col">
+              <div class="card">
+                <div class="card-head"><h4>Aperçu</h4></div>
+                <div id="briefPreview" class="preview"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ===== Fiche : Paramètres Brief ===== -->
+  <section id="dlg-brief-param" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-brief-param-title" hidden>
+    <header class="focuscard-header">
+      <h3 id="dlg-brief-param-title">⚙️ Paramètres Brief</h3>
+      <button class="focus-close" data-close aria-label="Fermer">✕</button>
+    </header>
+    <div class="focuscard-body" style="display:grid; gap:14px;">
+      <div class="row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <label class="api-label">Nom utilisateur
+          <input id="bpUserName" placeholder="ex: Alice" />
+        </label>
+        <label class="api-label">Note (facultatif)
+          <input id="bpNotes" placeholder="ex: focus sur panier moyen" />
+        </label>
+      </div>
+
+      <div class="row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <label class="api-label">Objectif ventes (aujourd’hui)
+          <input id="bpTargetSales" type="number" min="0" step="1" placeholder="ex: 180" />
+        </label>
+        <label class="api-label">Objectif visites (aujourd’hui)
+          <input id="bpTargetVisits" type="number" min="0" step="1" placeholder="ex: 900" />
+        </label>
+      </div>
+
+      <label class="api-label">Exemples de briefs (2–3), pour entraîner la proposition de template
+        <textarea id="bpExamples" rows="6" placeholder="Colle ici 2–3 exemples de briefs...">Hier : 142 ventes, 610 visites. Aujourd’hui, objectif 180 ventes, 900 visites. Mettre en avant le top produit.
+Hier : 128 ventes, panier moyen 19,80 €. Aujourd’hui viser 20,50 € de panier moyen. Mentionner la promo midi.</textarea>
+      </label>
+
+      <div class="row" style="display:flex; gap:8px; align-items:center;">
+        <button id="bpSuggestBtn" class="ghost">Proposer un template (IA)</button>
+        <button id="bpTestBtn" class="ghost">Tester avec données d’hier</button>
+        <span id="bpMsg" class="muted"></span>
+      </div>
+      <p class="muted">Règle : <em>pas de preuve, pas d’affirmation</em>. Si des champs manquent dans le template → état Orange.</p>
+    </div>
+  </section>
 
   <!-- Fiche : Rôle système -->
   <section id="dlg-role" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="dlg-role-title" hidden>
@@ -59,10 +235,8 @@
     </header>
     <div class="focuscard-body">
       <p class="muted">Décris la personnalité/les règles du bot. Exemple : « Tu es un pirate jovial, réponds en français avec l’accent et des “arrr!” »</p>
-
       <textarea id="systemPrompt" rows="6"
         placeholder="Ex: Tu es un pirate jovial. Parle avec l’accent, utilise des 'arrr!'. Réponds en français."></textarea>
-
       <div class="row">
         <label class="switch">
           <input id="rememberRole" type="checkbox" />
@@ -89,7 +263,6 @@
           <option value="gpt-4.1">gpt-4.1</option>
         </select>
       </label>
-      <!-- (si on ajoute un slider température plus tard, on le mettra ici) -->
     </div>
   </section>
 
@@ -116,7 +289,6 @@
       </label>
 
       <p class="muted">En prod, laisse “Utiliser le proxy” coché (pas de clé dans le navigateur).</p>
-      <!-- ⚠️ app.js injecte ici le toggle Mémoire + Purge si absent -->
     </div>
   </section>
 
@@ -128,7 +300,6 @@
     </header>
     <div class="focuscard-body">
       <p class="muted">Le résumé automatique du contexte est géré côté client et stocké localement. Le bouton d’activation et “Purger” apparaissent aussi dans “API & Proxy”.</p>
-      <!-- Rien d’obligatoire ici : on laisse la source unique dans .api-config -->
     </div>
   </section>
 
