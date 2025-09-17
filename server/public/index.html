@@ -61,7 +61,7 @@
   <!-- Overlay commun pour les fiches (focus cards) -->
   <div id="focusShade" class="focus-shade hidden" aria-hidden="true"></div>
 
-  <!-- ===== Fiche : Brief du jour (nouvelle version avec onglets/KPIs) ===== -->
+  <!-- ===== Fiche : Brief du jour (centrée XL) ===== -->
   <section id="dlg-brief" class="focuscard" role="dialog" aria-modal="true" aria-labelledby="briefTitle" hidden>
     <div class="focuscard-header">
       <div class="fc-title">
@@ -70,7 +70,7 @@
       </div>
 
       <div class="fc-actions">
-        <!-- Switch d’onglets -->
+        <!-- Switch d’onglets (visuel ; logique laissée à brief.js si besoin) -->
         <div class="pill-switch" id="periodSwitch" role="tablist" aria-label="Période">
           <button class="pill active" role="tab" aria-selected="true" data-tab="yesterday">Hier</button>
           <button class="pill" role="tab" aria-selected="false" data-tab="today">Aujourd’hui</button>
@@ -87,104 +87,111 @@
     </div>
 
     <div class="focuscard-body brief-body">
-      <!-- Onglet : Hier -->
-      <section id="tab-yesterday" class="tabpage active" role="tabpanel" aria-label="Hier">
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Résumé d’hier</h3>
-            <div class="panel-tools">
-              <button class="ghost small" id="yExport">Exporter</button>
-              <button class="ghost small" id="yCopy">Copier</button>
-            </div>
-          </div>
-          <div id="briefYesterday" class="yesterday-body">
-            <div class="skeleton" style="height:42px;"></div>
+      <!-- Notes -->
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="panel-head">
+          <h3>Notes</h3>
+        </div>
+        <div id="notesBox" class="notes muted">Aucune note pour le moment.</div>
+      </div>
+
+      <!-- Aujourd’hui : KPIs -->
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="panel-head sticky">
+          <h3>Aujourd’hui</h3>
+          <div class="panel-tools">
+            <button class="ghost small" id="tRefresh">Rafraîchir</button>
           </div>
         </div>
-      </section>
+        <ul id="briefTodayList" class="kpi-grid"></ul>
+      </div>
 
-      <!-- Onglet : Aujourd’hui -->
-      <section id="tab-today" class="tabpage" role="tabpanel" aria-label="Aujourd’hui">
-        <div class="panel">
-          <div class="panel-head sticky">
-            <h3>Aujourd’hui</h3>
-            <div class="panel-tools">
-              <button class="ghost small" id="tRefresh">Rafraîchir</button>
-            </div>
+      <!-- 2 colonnes : Charts / Objectifs + Aperçu chat -->
+      <div class="grid-2col" style="margin-bottom:14px;">
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h4>Ventes par heure</h4></div>
+            <div id="chartSales" class="chart-placeholder skeleton"></div>
           </div>
 
-          <!-- KPIs -->
-          <ul id="kpiGrid" class="kpi-grid"><!-- injecté JS --></ul>
-
-          <div class="grid-2col">
-            <div class="col">
-              <div class="card">
-                <div class="card-head"><h4>Ventes par heure</h4></div>
-                <div id="chartSales" class="chart-placeholder skeleton"></div>
-              </div>
-
-              <div class="card">
-                <div class="card-head"><h4>Top produits</h4></div>
-                <div id="chartTop" class="chart-placeholder skeleton"></div>
-              </div>
-            </div>
-
-            <div class="col">
-              <div class="card">
-                <div class="card-head"><h4>Objectifs du jour</h4></div>
-                <div class="goal">
-                  <div class="goal-row"><span>Ventes</span><strong id="goalSalesLabel">—</strong></div>
-                  <div class="progress"><div id="goalSalesBar" class="bar"></div></div>
-
-                  <div class="goal-row"><span>Visites</span><strong id="goalVisitsLabel">—</strong></div>
-                  <div class="progress"><div id="goalVisitsBar" class="bar"></div></div>
-                </div>
-              </div>
-
-              <div class="card">
-                <div class="card-head"><h4>Notes</h4></div>
-                <div id="notesBox" class="notes muted">Aucune note pour le moment.</div>
-              </div>
-            </div>
+          <div class="card" style="margin-top:12px;">
+            <div class="card-head"><h4>Top produits</h4></div>
+            <div id="chartTop" class="chart-placeholder skeleton"></div>
           </div>
         </div>
-      </section>
 
-      <!-- Onglet : Template -->
-      <section id="tab-template" class="tabpage" role="tabpanel" aria-label="Template">
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Template de rendu (JSON à trous)</h3>
-            <div class="panel-tools">
-              <button class="ghost small" id="briefApplyBtn">Valider ce template</button>
-              <button class="ghost small" id="briefRefreshBtn">Rafraîchir</button>
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h4>Objectifs du jour</h4></div>
+            <div class="goal">
+              <div class="goal-row"><span>Ventes</span><strong id="goalSalesLabel">—</strong></div>
+              <div class="progress"><div id="goalSalesBar" class="bar"></div></div>
+
+              <div class="goal-row"><span>Visites</span><strong id="goalVisitsLabel">—</strong></div>
+              <div class="progress"><div id="goalVisitsBar" class="bar"></div></div>
             </div>
           </div>
 
-          <div class="grid-2col">
-            <div class="col">
-              <label class="api-label">
-                Modèle (tableau JSON de chaînes)
-                <textarea id="briefTemplateText" rows="12">[
+          <div class="card" style="margin-top:12px;">
+            <div class="card-head"><h4>Aperçu (style chat)</h4></div>
+            <div id="briefPreview" class="preview" style="padding:12px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hier : résumé (données locales démo) -->
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="panel-head">
+          <h3>Résumé d’hier</h3>
+          <div class="panel-tools">
+            <button class="ghost small" id="yExport">Exporter</button>
+            <button class="ghost small" id="yCopy">Copier</button>
+          </div>
+        </div>
+        <div id="briefYesterday" class="yesterday-body">
+          <div class="skeleton" style="height:42px;"></div>
+        </div>
+      </div>
+
+      <!-- Template JSON à trous -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Template de rendu (JSON à trous)</h3>
+          <div class="panel-tools">
+            <button class="ghost small" id="briefApplyBtn">Valider ce template</button>
+            <button class="ghost small" id="briefRefreshBtn">Rafraîchir</button>
+          </div>
+        </div>
+
+        <div class="grid-2col">
+          <div class="col">
+            <label class="api-label">
+              Modèle (tableau JSON de chaînes)
+              <textarea id="briefTemplateText" rows="14">[
   "Bonjour {userName} 👋",
   "Hier: ventes {yesterday.sales}, commandes {yesterday.orders}, visiteurs {yesterday.visitors}.",
   "Aujourd’hui: objectifs {today.targets.sales} ventes, {today.targets.visits} visites.",
   "Top produit: {today.top}.",
   "Note: {notes}"
 ]</textarea>
-              </label>
-              <div id="briefMsg" class="muted" style="min-height:20px;"></div>
-            </div>
+            </label>
+            <div id="briefMsg" class="muted" style="min-height:20px;"></div>
+          </div>
 
-            <div class="col">
-              <div class="card">
-                <div class="card-head"><h4>Aperçu</h4></div>
-                <div id="briefPreview" class="preview"></div>
+          <div class="col">
+            <div class="card">
+              <div class="card-head"><h4>Aperçu</h4></div>
+              <div class="preview" style="padding:12px;">
+                <div class="msg msg-in">
+                  <div class="avatar" aria-hidden="true">🤖</div>
+                  <div class="bubble muted">Valide un template puis clique « Rafraîchir ».</div>
+                </div>
               </div>
+              <div class="muted" style="padding:10px 12px;">L’aperçu principal est au-dessus, dans “Aperçu (style chat)”.</div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     </div>
   </section>
 
@@ -374,6 +381,17 @@ Hier : 128 ventes, panier moyen 19,80 €. Aujourd’hui viser 20,50 € de pani
   <!-- Bouton “descendre en bas” -->
   <button id="jumpBtn" class="jump hidden" aria-label="Aller en bas">↓</button>
 
-  <script src="app.js" defer></script>
+  <!-- Chargement des modules -->
+  <script type="module">
+    import * as core from './core.js';
+    import * as ui from './ui.js';
+    import * as chat from './chat.js';
+    import * as brief from './brief.js';
+
+    core.init();
+    ui.init();
+    chat.init();
+    brief.init();
+  </script>
 </body>
 </html>
